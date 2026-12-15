@@ -1,5 +1,7 @@
 # TOTP Generator
 
+[![Tests](https://github.com/Json8913/totp-generator/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Json8913/totp-generator/actions/workflows/tests.yml)
+
 This Python tool generates and checks six-digit time-based one-time passwords offline. It uses HMAC-SHA1 and keeps secrets in memory.
 
 ## Run it
@@ -10,7 +12,7 @@ python3 totp.py code
 python3 totp.py check
 ```
 
-Enter the Base32 secret at the hidden prompt. The check accepts one time step either side by default. Use `--window 0` to check only the current step. Run `python3 gui.py` for the desktop app.
+Enter the Base32 secret at the hidden prompt. The check accepts one time step either side by default, rejects non-ASCII codes, and skips time steps before the Unix epoch. Use `--window 0` to check only the current step. Run `python3 gui.py` for the desktop app.
 
 Use a test account while experimenting and keep the secret private.
 

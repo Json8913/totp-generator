@@ -6,6 +6,7 @@ import base64
 import binascii
 import hashlib
 import hmac
+import math
 import secrets
 import struct
 import time
@@ -30,14 +31,27 @@ def generate_secret(size: int = 20) -> str:
     return base64.b32encode(secrets.token_bytes(size)).decode("ascii").rstrip("=")
 
 
+def validate_parameters(period: int, digits: int) -> None:
+    if not isinstance(period, int) or isinstance(period, bool) or period < 1:
+        raise ValueError("period must be a positive integer")
+    if digits not in (6, 7, 8) or not isinstance(digits, int):
+        raise ValueError("digits must be 6, 7, or 8")
+
+
+def time_counter(timestamp: float, period: int) -> int:
+    if not math.isfinite(timestamp) or timestamp < 0:
+        raise ValueError("timestamp must be finite and non-negative")
+    counter = int(timestamp) // period
+    if counter >= 2 ** 64:
+        raise ValueError("timestamp exceeds the supported counter range")
+    return counter
+
+
 def totp(secret: str, timestamp: float | None = None, period: int = 30,
          digits: int = 6) -> str:
-    if period < 1:
-        raise ValueError("period must be at least one second")
-    if digits not in (6, 7, 8):
-        raise ValueError("digits must be 6, 7, or 8")
+    validate_parameters(period, digits)
     key = decode_secret(secret)
-    counter = int(time.time() if timestamp is None else timestamp) // period
+    counter = time_counter(time.time() if timestamp is None else timestamp, period)
     digest = hmac.new(key, struct.pack(">Q", counter), hashlib.sha1).digest()
     offset = digest[-1] & 0x0F
     binary_code = struct.unpack(">I", digest[offset:offset + 4])[0] & 0x7FFFFFFF
@@ -46,13 +60,18 @@ def totp(secret: str, timestamp: float | None = None, period: int = 30,
 
 def verify(secret: str, code: str, timestamp: float | None = None,
            period: int = 30, window: int = 1, digits: int = 6) -> bool:
-    if window < 0:
-        raise ValueError("window cannot be negative")
-    if len(code) != digits or not code.isdigit():
+    validate_parameters(period, digits)
+    if not isinstance(window, int) or isinstance(window, bool) or window < 0:
+        raise ValueError("window must be a non-negative integer")
+    if len(code) != digits or not code.isascii() or not code.isdigit():
         return False
     now = time.time() if timestamp is None else timestamp
+    time_counter(now, period)
     for offset in range(-window, window + 1):
-        candidate = totp(secret, now + offset * period, period=period, digits=digits)
+        candidate_time = now + offset * period
+        if candidate_time < 0 or int(candidate_time) // period >= 2 ** 64:
+            continue
+        candidate = totp(secret, candidate_time, period=period, digits=digits)
         if hmac.compare_digest(candidate, code):
             return True
     return False
@@ -60,6 +79,7 @@ def verify(secret: str, code: str, timestamp: float | None = None,
 
 def provisioning_uri(secret: str, issuer: str, account: str,
                      period: int = 30, digits: int = 6) -> str:
+    validate_parameters(period, digits)
     decode_secret(secret)
     if not issuer.strip() or not account.strip():
         raise ValueError("issuer and account are required")
